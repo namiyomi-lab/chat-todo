@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>みんなのTODO</title>
+<style>
+  :root{
+    --cork:#b0824f;
+    --cork-dark:#7c5a33;
+    --cork-deep:#5a4326;
+    --paper:#fffdf4;
+    --sticky:#fff9a8;
+    --sticky-me:#ffd7e0;
+    --card:#cdeac0;
+    --red:#d63a2f;
+    --pin-blue:#2e7cd6;
+    --green:#43a047;
+    --ink:#26201a;
+    --sub:#8a6f4d;
+    --line:#d9c9a3;
+    --m0:#2e7cd6;
+    --m1:#e2607f;
+    --m2:#3d9970;
+    --danger:#d63a2f;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+    font-size:16px; line-height:1.5; background:var(--cork);
+    display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+  }
+  button{font-family:inherit; cursor:pointer;}
+  input,textarea{font-family:inherit;}
+  /* コルクボード地（本体背景・チャット・一覧・スタート画面で共用） */
+  .cork-bg{
+    background-color:var(--cork);
+    background-image:
+      radial-gradient(rgba(0,0,0,.14) 1.5px, transparent 1.6px),
+      radial-gradient(rgba(255,255,255,.09) 1.5px, transparent 1.6px);
+    background-size:22px 22px, 26px 26px;
+    background-position:0 0, 8px 10px;
+  }
+
+  /* ---------- ヘッダー（濃い茶の帯） ---------- */
+  header{
+    flex:0 0 auto; background:var(--cork-dark);
+    box-shadow:0 2px 5px rgba(0,0,0,.25);
+    padding:calc(6px + env(safe-area-inset-top)) 10px 6px;
+    display:flex; align-items:center; gap:8px; z-index:5;
+  }
+  .room-chip{
+    border:none; background:var(--paper); border-radius:3px;
+    box-shadow:1px 2px 4px rgba(0,0,0,.3); transform:rotate(-.6deg);
+    padding:7px 12px; font-size:13px; font-weight:600; color:var(--cork-deep);
+    display:flex; align-items:center; gap:6px; min-height:40px;
+  }
+  .room-chip .dot{width:8px;height:8px;border-radius:50%;background:#c7c7cc;flex:0 0 auto;}
+  .room-chip .dot.on{background:var(--green);}
+  .room-chip .dot.off{background:var(--danger);}
+  header .spacer{flex:1;}
+  .members{display:flex; gap:6px; align-items:flex-start;}
+  .member-btn{
+    border:none; background:none; padding:2px; display:flex; flex-direction:column; align-items:center; gap:1px; width:46px;
+  }
+  .avatar{
+    width:34px; height:34px; border-radius:50%; color:#fff; font-weight:700; font-size:15px;
+    display:flex; align-items:center; justify-content:center; border:2px solid transparent;
+    box-shadow:0 1px 3px rgba(0,0,0,.3);
+  }
+  .member-btn.sel .avatar{border-color:#fff; transform:scale(1.08); box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 1px 3px rgba(0,0,0,.3);}
+  .member-btn .mname{font-size:10px; color:rgba(255,255,255,.8); max-width:46px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .member-btn.sel .mname{color:#fff; font-weight:700;}
+  .icon-btn{
+    border:none; background:none; width:44px; height:44px; font-size:21px; color:#f3e9d2;
+    display:flex; align-items:center; justify-content:center;
+  }
+
+  /* ---------- メイン ---------- */
+  main{flex:1 1 auto; position:relative; overflow:hidden; display:flex; flex-direction:column;}
+  .view{position:absolute; inset:0; display:none; flex-direction:column;}
+  .view.active{display:flex;}
+
+  /* ---------- チャット（コルクボード＋付箋） ---------- */
+  #chatScroll{
+    flex:1; overflow-y:auto; padding:14px 12px 10px; -webkit-overflow-scrolling:touch;
+    background-color:var(--cork);
+    background-image:
+      radial-gradient(rgba(0,0,0,.14) 1.5px, transparent 1.6px),
+      radial-gradient(rgba(255,255,255,.09) 1.5px, transparent 1.6px);
+    background-size:22px 22px, 26px 26px;
+    background-position:0 0, 8px 10px;
+  }
+  .day-sep{text-align:center; margin:14px 0 10px;}
+  .day-sep span{
+    background:var(--paper); color:var(--cork-deep); font-size:12px; font-weight:600;
+    padding:3px 12px; border-radius:2px; display:inline-block; transform:rotate(-.5deg);
+    box-shadow:1px 2px 4px rgba(0,0,0,.3);
+  }
+  .msg-row{display:flex; margin:7px 0; align-items:flex-start; gap:6px;}
+  .msg-row.me{justify-content:flex-end;}
+  .msg-row .avatar{width:30px;height:30px;font-size:13px;flex:0 0 auto;margin-top:2px;}
+  .msg-col{max-width:78%; display:flex; flex-direction:column;}
+  .msg-row.me .msg-col{align-items:flex-end;}
+  .sender-name{font-size:11px; color:#fff; font-weight:600; text-shadow:0 1px 2px rgba(0,0,0,.45); margin:0 0 2px 2px;}
+  .bubble{
+    background:var(--sticky); border-radius:2px; padding:14px 12px 9px; font-size:16px;
+    box-shadow:2px 3px 6px rgba(0,0,0,.3); transform:rotate(-1.6deg); position:relative;
+    word-break:break-word; white-space:pre-wrap;
+  }
+  .bubble:before{
+    content:""; position:absolute; top:4px; left:50%; margin-left:-5px;
+    width:10px; height:10px; border-radius:50%; background:var(--red);
+    box-shadow:0 2px 2px rgba(0,0,0,.35);
+  }
+  .msg-row.me .bubble{background:var(--sticky-me); transform:rotate(1.4deg);}
+  .msg-meta{display:flex; gap:8px; align-items:center; margin-top:4px; font-size:11px; color:rgba(255,255,255,.92); text-shadow:0 1px 2px rgba(0,0,0,.4);}
+  .msg-meta button{border:none; background:none; color:rgba(255,255,255,.92); text-shadow:0 1px 2px rgba(0,0,0,.4); font-size:11px; text-decoration:underline; padding:4px 2px;}
+  /* TODOカード（色付き付箋＋青ピン） */
+  .todo-card{
+    background:var(--card); border-radius:2px; padding:14px 12px 10px; min-width:210px;
+    box-shadow:2px 3px 6px rgba(0,0,0,.3); transform:rotate(.8deg); position:relative;
+  }
+  .todo-card:before{
+    content:""; position:absolute; top:4px; left:50%; margin-left:-5px;
+    width:10px; height:10px; border-radius:50%; background:var(--pin-blue);
+    box-shadow:0 2px 2px rgba(0,0,0,.35);
+  }
+  .msg-row.me .todo-card{transform:rotate(-.8deg);}
+  .todo-top{display:flex; gap:10px; align-items:flex-start;}
+  .check{
+    flex:0 0 auto; width:28px; height:28px; border-radius:50%; border:2px solid #5a7d4a;
+    background:#fff; color:#fff; font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center; margin-top:1px;
+  }
+  .check.done{background:#5a7d4a; border-color:#5a7d4a;}
+  .todo-title{font-size:16px; font-weight:600; flex:1; word-break:break-word;}
+  .todo-title.done{color:#7d7466; text-decoration:line-through; font-weight:400;}
+  .todo-chips{display:flex; flex-wrap:wrap; gap:5px; margin-top:7px;}
+  .chip{
+    font-size:12px; padding:2px 9px; border-radius:999px; background:rgba(255,255,255,.65); color:#3a3a3c;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .chip.date{background:rgba(255,255,255,.85); color:#20507e; font-weight:600;}
+  .chip.date.overdue{background:#ffd9d4; color:#b3271e;}
+  .chip .cdot{width:8px;height:8px;border-radius:50%;}
+  .empty-note{
+    text-align:center; font-size:14px; line-height:1.8;
+    background:var(--paper); color:var(--cork-deep);
+    box-shadow:2px 3px 6px rgba(0,0,0,.25); border-radius:2px;
+    margin:26px 18px; padding:22px 20px; transform:rotate(-.5deg);
+  }
+  /* 確認の返事（白い小さなメモ紙） */
+  .sys-msg{text-align:center; margin:9px 0;}
+  .sys-msg span{
+    background:#fff; color:var(--cork-deep); font-size:13px; line-height:1.5;
+    padding:7px 14px; border-radius:2px; display:inline-block; max-width:90%;
+    box-shadow:1px 2px 4px rgba(0,0,0,.3); transform:rotate(-.6deg);
+  }
+
+  /* ---------- 入力欄（濃い茶の帯＋紙の入力欄＋赤ボタン） ---------- */
+  #composer{
+    flex:0 0 auto; background:var(--cork-dark); box-shadow:0 -2px 5px rgba(0,0,0,.2);
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    display:flex; gap:8px; align-items:flex-end;
+  }
+  #composer textarea{
+    flex:1; border:none; border-radius:20px; padding:10px 14px;
+    font-size:16px; resize:none; max-height:110px; outline:none; background:var(--paper); color:var(--ink);
+  }
+  #composer textarea:focus{box-shadow:0 0 0 2px rgba(255,249,168,.75);}
+  #sendBtn{
+    flex:0 0 auto; width:48px; height:48px; border-radius:50%; border:none;
+    background:var(--red); color:#fff; font-size:20px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 4px rgba(0,0,0,.3);
+  }
+  #sendBtn:active{background:#b3271e;}
+
+  /* ---------- TODO一覧（コルクボード＋付箋） ---------- */
+  #todoView{
+    background-color:var(--cork);
+    background-image:
+      radial-gradient(rgba(0,0,0,.14) 1.5px, transparent 1.6px),
+      radial-gradient(rgba(255,255,255,.09) 1.5px, transparent 1.6px);
+    background-size:22px 22px, 26px 26px;
+    background-position:0 0, 8px 10px;
+  }
+  .filter-block{flex:0 0 auto; background:var(--cork-dark); box-shadow:0 2px 5px rgba(0,0,0,.25); padding:8px 0 6px;}
+  .chip-row{display:flex; gap:7px; overflow-x:auto; padding:2px 12px 6px; scrollbar-width:none;}
+  .chip-row::-webkit-scrollbar{display:none;}
+  .fchip{
+    flex:0 0 auto; border:none; background:var(--paper); border-radius:999px;
+    box-shadow:1px 2px 3px rgba(0,0,0,.28);
+    padding:7px 13px; font-size:14px; color:var(--cork-deep); min-height:38px;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .fchip.sel{background:var(--sticky); color:var(--cork-deep); font-weight:700;}
+  .fchip .cnt{font-size:12px; background:rgba(124,90,51,.16); color:var(--cork-deep); border-radius:999px; padding:0 7px; font-weight:700;}
+  .fchip.sel .cnt{background:rgba(0,0,0,.14); color:var(--cork-deep);}
+  .fchip .cdot{width:9px;height:9px;border-radius:50%;}
+  #todoScroll{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:2px 0 18px;}
+  .sec-head{
+    display:flex; align-items:baseline; gap:8px; padding:20px 16px 2px;
+    font-size:15px; font-weight:700; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.55);
+  }
+  .sec-head .sec-cnt{font-size:13px; color:rgba(255,255,255,.88); font-weight:400; text-shadow:0 1px 3px rgba(0,0,0,.55);}
+  .todo-item{
+    display:flex; gap:11px; align-items:flex-start;
+    background:var(--card); border-radius:2px;
+    box-shadow:2px 3px 6px rgba(0,0,0,.3);
+    margin:10px 12px; padding:15px 12px 11px; position:relative;
+    transform:rotate(-.6deg);
+  }
+  .todo-item:nth-child(even){transform:rotate(.7deg);}
+  .todo-item:before{
+    content:""; position:absolute; top:4px; left:50%; margin-left:-5px;
+    width:10px; height:10px; border-radius:50%; background:var(--pin-blue);
+    box-shadow:0 2px 2px rgba(0,0,0,.35);
+  }
+  .todo-item.done-item{background:#ded7c6;}
+  .todo-item.done-item:before{background:#a89f8a;}
+  .todo-item .todo-title{font-size:16px;}
+  .todo-item .from{font-size:11px; color:rgba(90,67,38,.8); margin-top:2px;}
+  .todo-item .check{margin-top:2px;}
+  .todo-item.done-item .todo-chips{opacity:.75;}
+
+  /* ---------- タブバー（濃い茶の帯） ---------- */
+  nav{
+    flex:0 0 auto; background:var(--cork-dark); box-shadow:0 -2px 5px rgba(0,0,0,.2);
+    display:flex; padding-bottom:env(safe-area-inset-bottom);
+  }
+  nav button{
+    flex:1; border:none; background:none; padding:8px 0 9px; font-size:12px; color:rgba(255,255,255,.65);
+    display:flex; flex-direction:column; align-items:center; gap:2px; position:relative; min-height:52px;
+  }
+  nav button .nicon{font-size:21px; line-height:1.2;}
+  nav button.sel{color:#fff; font-weight:700;}
+  nav .badge{
+    position:absolute; top:5px; left:calc(50% + 4px); background:var(--danger); color:#fff;
+    font-size:11px; font-weight:700; border-radius:999px; padding:0 6px; min-width:20px; height:20px;
+    display:flex; align-items:center; justify-content:center;
+  }
+
+  /* ---------- スタート画面（コルクボード） ---------- */
+  #startScreen{
+    position:absolute; inset:0; z-index:20; display:none;
+    flex-direction:column; padding:calc(28px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+    overflow-y:auto;
+    background-color:var(--cork);
+    background-image:
+      radial-gradient(rgba(0,0,0,.14) 1.5px, transparent 1.6px),
+      radial-gradient(rgba(255,255,255,.09) 1.5px, transparent 1.6px);
+    background-size:22px 22px, 26px 26px;
+    background-position:0 0, 8px 10px;
+  }
+  #startScreen.show{display:flex;}
+  #startScreen h1{font-size:26px; margin:8px 0 14px; color:#fff; text-shadow:0 2px 4px rgba(0,0,0,.4);}
+  #startScreen .lead{
+    color:#4a3a24; font-size:15px; line-height:1.8; margin:0 0 26px;
+    background:var(--paper); border-radius:2px; box-shadow:2px 3px 8px rgba(0,0,0,.3);
+    padding:16px 18px; transform:rotate(-.4deg);
+  }
+  .big-btn{
+    width:100%; border:none; border-radius:12px; padding:17px; font-size:17px; font-weight:700;
+    background:var(--red); color:#fff; margin-bottom:12px; min-height:58px;
+    box-shadow:0 3px 6px rgba(0,0,0,.3);
+  }
+  .big-btn.sub{background:var(--paper); color:var(--cork-deep); border:none; box-shadow:1px 2px 4px rgba(0,0,0,.3);}
+  .join-box{display:flex; gap:8px; margin-top:6px;}
+  .join-box input{
+    flex:1; border:none; background:var(--paper); border-radius:12px; padding:14px; font-size:18px;
+    box-shadow:inset 0 0 0 1px var(--line), 1px 2px 4px rgba(0,0,0,.2);
+    text-transform:uppercase; letter-spacing:.12em; outline:none; min-width:0; color:var(--ink);
+  }
+  .join-box button{
+    border:none; background:var(--cork-dark); color:#fff; border-radius:12px; padding:0 20px;
+    font-size:16px; font-weight:700; box-shadow:0 2px 4px rgba(0,0,0,.3);
+  }
+  .start-sec{font-size:14px; font-weight:700; margin:22px 0 8px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.5);}
+  .start-note{font-size:13px; color:rgba(255,255,255,.92); line-height:1.8; text-shadow:0 1px 2px rgba(0,0,0,.4);}
+
+  /* ---------- モーダル（紙のシート＋ピン） ---------- */
+  .modal-bg{
+    position:absolute; inset:0; background:rgba(43,29,16,.55); z-index:30; display:none;
+    align-items:flex-end; justify-content:center;
+  }
+  .modal-bg.show{display:flex;}
+  .modal{
+    background:var(--paper); width:100%; max-height:86%; overflow-y:auto; position:relative;
+    border-radius:6px 6px 0 0; padding:28px 20px calc(20px + env(safe-area-inset-bottom));
+    box-shadow:0 -4px 14px rgba(0,0,0,.35);
+  }
+  .modal:before{
+    content:""; position:absolute; top:8px; left:50%; margin-left:-6px;
+    width:12px; height:12px; border-radius:50%; background:var(--red);
+    box-shadow:0 2px 2px rgba(0,0,0,.35);
+  }
+  .modal h2{font-size:18px; margin:0 0 14px; color:var(--cork-deep);}
+  .modal .row{margin-bottom:14px;}
+  .modal label{font-size:13px; color:var(--sub); display:block; margin-bottom:5px;}
+  .modal input[type=text]{
+    width:100%; border:1px solid var(--line); background:#fff; border-radius:10px; padding:12px; font-size:16px; outline:none; color:var(--ink);
+  }
+  .share-code{font-size:32px; font-weight:800; letter-spacing:.18em; text-align:center; padding:10px 0 4px; color:var(--cork-deep);}
+  .share-url{
+    background:#fff; border:1px solid var(--line); border-radius:10px; padding:11px;
+    font-size:13px; word-break:break-all; margin-bottom:12px;
+  }
+  .modal .big-btn{margin-bottom:10px;}
+  .danger-btn{
+    width:100%; border:1px solid #e0a49e; background:#fff; color:#c03428;
+    border-radius:14px; padding:14px; font-size:15px; font-weight:700; min-height:52px;
+  }
+  .close-line{text-align:center; margin-top:6px;}
+  .close-line button{border:none; background:none; color:var(--sub); font-size:15px; padding:10px 20px;}
+
+  #toast{
+    position:absolute; left:50%; bottom:calc(86px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:rgba(90,67,38,.94); color:#fff; font-size:14px; padding:10px 18px; border-radius:999px;
+    z-index:40; opacity:0; pointer-events:none; transition:opacity .25s; white-space:nowrap; max-width:92%;
+    overflow:hidden; text-overflow:ellipsis;
+  }
+  #toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<!-- スタート画面 -->
+<div id="startScreen">
+  <h1>みんなのTODO</h1>
+  <p class="lead">下の欄にいつもの言葉で書いて送るだけ。「明日 牛乳買う」「3人で13日は動物園」みたいに書くと、TODOに登録されます。3人で同じルームを使います。</p>
+  <button class="big-btn" id="createRoomBtn">新しいルームを作る</button>
+  <div class="start-sec">もらったコードで入る</div>
+  <div class="join-box">
+    <input type="text" id="joinCodeInput" placeholder="コード" autocomplete="off" maxlength="8">
+    <button id="joinRoomBtn">入る</button>
+  </div>
+  <p class="start-note">ルームを作った人が、コードかリンクをあとの2人に渡してください。リンクを開くだけで同じルームに入れます。</p>
+</div>
+
+<!-- ヘッダー -->
+<header id="appHeader" style="display:none;">
+  <button class="room-chip" id="roomChip"><span class="dot" id="syncDot"></span><span id="roomChipText">ルーム</span></button>
+  <div class="spacer"></div>
+  <div class="members" id="membersBar"></div>
+  <button class="icon-btn" id="settingsBtn" aria-label="設定">⚙</button>
+</header>
+
+<main id="appMain" style="display:none;">
+  <!-- チャット -->
+  <section class="view active" id="chatView">
+    <div id="chatScroll"></div>
+    <div id="composer">
+      <textarea id="inputBox" rows="1" placeholder="メッセージを入力"></textarea>
+      <button id="sendBtn" aria-label="送信">➤</button>
+    </div>
+  </section>
+
+  <!-- TODO一覧 -->
+  <section class="view" id="todoView">
+    <div class="filter-block">
+      <div class="chip-row" id="periodRow"></div>
+      <div class="chip-row" id="memberRow"></div>
+    </div>
+    <div id="todoScroll"></div>
+  </section>
+</main>
+
+<!-- タブバー -->
+<nav id="tabBar" style="display:none;">
+  <button id="tabChat" class="sel"><span class="nicon">💬</span>チャット</button>
+  <button id="tabTodo"><span class="nicon">☑</span>TODO<span class="badge" id="todoBadge" style="display:none;">0</span></button>
+</nav>
+
+<!-- 共有モーダル -->
+<div class="modal-bg" id="shareModal">
+  <div class="modal">
+    <h2>ルームの共有</h2>
+    <div class="row">
+      <label>ルームコード</label>
+      <div class="share-code" id="shareCode">------</div>
+    </div>
+    <div class="row">
+      <label>参加用リンク（開くだけで入れます）</label>
+      <div class="share-url" id="shareUrl"></div>
+      <button class="big-btn" id="copyLinkBtn">リンクをコピー</button>
+    </div>
+    <button class="danger-btn" id="leaveRoomBtn">別のルームに入り直す</button>
+    <div class="close-line"><button data-close="shareModal">閉じる</button></div>
+  </div>
+</div>
+
+<!-- 設定モーダル -->
+<div class="modal-bg" id="settingsModal">
+  <div class="modal">
+    <h2>メンバーの名前</h2>
+    <div class="row"><label>メンバー1</label><input type="text" id="nameInput0" maxlength="10"></div>
+    <div class="row"><label>メンバー2</label><input type="text" id="nameInput1" maxlength="10"></div>
+    <div class="row"><label>メンバー3</label><input type="text" id="nameInput2" maxlength="10"></div>
+    <button class="big-btn" id="saveNamesBtn">保存する</button>
+    <div class="close-line"><button data-close="settingsModal">閉じる</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   みんなのTODO — 会話を送るとTODOになる、3人共有チャット
+   同期: Firebase Realtime Database（REST）。車いすQRアプリと同じ
+   プロジェクトを使い、保存場所を chat_todo_rooms/<コード> に分けている。
+   ===================================================================== */
+var RTDB_BASE = "https://wheelchair-qr-default-rtdb.asia-southeast1.firebasedatabase.app";
+var MEMBER_COLORS = ["#2e7cd6", "#e2607f", "#3d9970"];
+var DEFAULT_MEMBERS = [
+  { name: "健太", color: MEMBER_COLORS[0] },
+  { name: "衣里", color: MEMBER_COLORS[1] },
+  { name: "じじ", color: MEMBER_COLORS[2] }
+];
+
+/* ---------------- 日付ユーティリティ ---------------- */
+function pad2(n){ return (n < 10 ? "0" : "") + n; }
+function dateKey(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function todayKey(){ return dateKey(new Date()); }
+function addDays(d, n){ var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
+function parseKey(k){
+  if(!k) return null;
+  var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]);
+}
+var WD_JA = ["日", "月", "火", "水", "木", "金", "土"];
+function dateLabel(k){
+  if(!k) return "日付なし";
+  var t = todayKey(), tm = dateKey(addDays(new Date(), 1));
+  if(k === t) return "今日";
+  if(k === tm) return "明日";
+  var d = parseKey(k);
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD_JA[d.getDay()] + "）";
+}
+function timeLabel(t){
+  if(!t) return "";
+  var p = t.split(":"); return (+p[0]) + ":" + p[1];
+}
+
+/* ---------------- パーサー（会話 → TODO） ---------------- */
+function toHalfDigits(s){
+  return s.replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+}
+var ACTION_RE = /(買|行|出|予約|電話|連絡|持っ|持て|迎え|送|払|振込|掃除|洗濯|捨て|返|借り|受け取|もら|届け|準備|用意|確認|申込|申し込|注文|頼|作|直|修理|受診|提出|書|預け|交換|取りに行|受け取り|片付け|片づけ|洗|捨|干|取り込|セット|チャージ|入金)/;
+var PAST_RE = /(行った|買った|出した|終わった|済んだ|しました|だった|見た|食べた|飲んだ|帰った|着いた)/;
+
+function parseMessage(rawText, members, selfIdx, now){
+  now = now || new Date();
+  var text = toHalfDigits(String(rawText || ""));
+  var rest = text;
+  var found = { date: null, time: null, asg: [], isTodo: false, title: "" };
+  var hasDate = false, hasTime = false;
+
+  /* --- 担当: 全員 --- */
+  var allMatch = rest.match(/(3人で|三人で|みんなで|皆で|全員で|みんな|全員)/);
+  if(allMatch){
+    found.asg = [0, 1, 2];
+    rest = rest.replace(/(3人で|三人で|みんなで|皆で|全員で)/g, "");
+  }
+  /* --- 日付 --- */
+  var m;
+  // 曜日（来週/今週つき）
+  m = rest.match(/(来週|今週)?\s*([日月火水木金土])曜(日)?/);
+  if(m){
+    var target = "日月火水木金土".indexOf(m[2]);
+    var tIdx = (target + 6) % 7;              // 月=0 の週内位置
+    var monday = addDays(now, -((now.getDay() + 6) % 7)); // 今週の月曜
+    var base;
+    if(m[1] === "来週") base = addDays(monday, 7 + tIdx);
+    else if(m[1] === "今週"){
+      base = addDays(monday, tIdx);
+      if(dateKey(base) < todayKey()) base = addDays(base, 7);
+    } else {
+      base = addDays(now, (target - now.getDay() + 7) % 7);
+    }
+    found.date = dateKey(base); hasDate = true;
+    rest = rest.replace(m[0], " ");
+  }
+  // ○月○日
+  if(!hasDate){
+    m = rest.match(/(\d{1,2})月(\d{1,2})日/);
+    if(m){
+      var d1 = new Date(now.getFullYear(), +m[1] - 1, +m[2]);
+      if(dateKey(d1) < todayKey()) d1 = new Date(now.getFullYear() + 1, +m[1] - 1, +m[2]);
+      found.date = dateKey(d1); hasDate = true;
+      rest = rest.replace(m[0], " ");
+    }
+  }
+  // 相対日
+  if(!hasDate){
+    m = rest.match(/(明々後日|明後日|あさって|明日|あした|今日|きょう|週末)/);
+    if(m){
+      var dd = null;
+      if(m[1] === "今日" || m[1] === "きょう") dd = addDays(now, 0);
+      else if(m[1] === "明日" || m[1] === "あした") dd = addDays(now, 1);
+      else if(m[1] === "明後日" || m[1] === "あさって") dd = addDays(now, 2);
+      else if(m[1] === "明々後日") dd = addDays(now, 3);
+      else if(m[1] === "週末") dd = addDays(now, (6 - now.getDay() + 7) % 7);
+      if(dd){ found.date = dateKey(dd); hasDate = true; rest = rest.replace(m[0], " "); }
+    }
+  }
+  // ○日（過ぎていれば来月）
+  if(!hasDate){
+    m = rest.match(/(\d{1,2})日(?!間)/);
+    if(m){
+      var day = +m[1];
+      if(day >= 1 && day <= 31){
+        var d2 = new Date(now.getFullYear(), now.getMonth(), day);
+        if(dateKey(d2) < todayKey()) d2 = new Date(now.getFullYear(), now.getMonth() + 1, day);
+        found.date = dateKey(d2); hasDate = true;
+        rest = rest.replace(m[0], " ");
+      }
+    }
+  }
+  /* --- 時刻 --- */
+  m = rest.match(/(\d{1,2}):(\d{2})/);
+  if(m){
+    found.time = pad2(+m[1]) + ":" + m[2]; hasTime = true;
+    rest = rest.replace(m[0], " ");
+  } else {
+    m = rest.match(/(午前|午後|夜の?|朝の?)?\s*(\d{1,2})時(半|(\d{1,2})分)?/);
+    if(m){
+      var hh = +m[2];
+      if((m[1] === "午後" || (m[1] && m[1].indexOf("夜") === 0)) && hh < 12) hh += 12;
+      if(m[1] === "午前" && hh === 12) hh = 0;
+      var mm = m[3] === "半" ? 30 : (m[4] ? +m[4] : 0);
+      found.time = pad2(hh) + ":" + pad2(mm); hasTime = true;
+      rest = rest.replace(m[0], " ");
+    }
+  }
+  if(hasTime && !hasDate){ found.date = todayKey(); hasDate = true; }
+
+  /* --- 担当: メンバー名（文頭付近 or 「○○に」） --- */
+  var nameHit = [];
+  members.forEach(function(mb, i){
+    if(!mb.name) return;
+    var nm = mb.name;
+    var leadRe = new RegExp("^\\s*" + nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\s|　|、|は|が|に|へ|$)");
+    if(leadRe.test(rest) || rest.indexOf(nm + "に") >= 0 || rest.indexOf(nm + "へ") >= 0){
+      nameHit.push(i);
+    }
+  });
+  if(nameHit.length){
+    nameHit.forEach(function(i){ if(found.asg.indexOf(i) < 0) found.asg.push(i); });
+    // 文頭の名前を取り除く
+    var changed = true;
+    while(changed){
+      changed = false;
+      members.forEach(function(mb){
+        if(!mb.name) return;
+        var nm = mb.name;
+        var mm2 = rest.match(new RegExp("^\\s*" + nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\s　、]*"));
+        if(mm2){ rest = rest.slice(mm2[0].length); changed = true; }
+      });
+    }
+  }
+  if(!found.asg.length) found.asg = [selfIdx];
+
+  /* --- タイトル整形 --- */
+  var title = rest
+    .replace(/(までに|まで|から|には)/g, " ")
+    .replace(/[\s　]+/g, " ")
+    .replace(/^[\s　、,はにをのがへとや]+/, "")
+    .replace(/[\s　、,]+$/, "")
+    .trim();
+  if(!title) title = text.trim();
+  found.title = title;
+
+  /* --- TODO判定 --- */
+  var isQuestion = /[？?]/.test(text);
+  var isPast = PAST_RE.test(text);
+  var futureOrToday = !found.date || found.date >= todayKey();
+  if(!isQuestion && !(isPast && !hasDate)){
+    if(hasDate || hasTime || ACTION_RE.test(text)) found.isTodo = true;
+    if(isPast && found.date && found.date <= todayKey() && !hasTime) {
+      // 過去形＋今日以前の日付は報告の可能性が高いのでTODOにしない
+      if(PAST_RE.test(text) && !/(明日|明後日)/.test(text)) found.isTodo = false;
+    }
+  }
+  if(found.isTodo && !futureOrToday && !hasDate) found.isTodo = false;
+  return found;
+}
+window.ChatTodoParse = parseMessage; // 検証用に公開
+
+/* ---------------- 状態 ---------------- */
+var state = {
+  code: null,
+  me: 0,
+  doc: null,        // {createdAt, membersU, members:[], messages:{}}
+  online: false,
+  view: "chat",
+  period: "today",
+  memberFilter: -1, // -1 = 全員
+  hash: ""
+};
+var LS_ROOM = "chat_todo_room";
+var LS_ME = "chat_todo_me_";
+var LS_CACHE = "chat_todo_cache_";
+
+function emptyDoc(){
+  return {
+    createdAt: Date.now(),
+    membersU: 0,
+    members: JSON.parse(JSON.stringify(DEFAULT_MEMBERS)),
+    messages: {}
+  };
+}
+function roomUrl(){ return RTDB_BASE + "/chat_todo_rooms/" + state.code + ".json"; }
+function docHash(d){ try { return JSON.stringify(d); } catch(e){ return ""; } }
+
+function saveCache(){
+  try { localStorage.setItem(LS_CACHE + state.code, JSON.stringify(state.doc)); } catch(e){}
+}
+function loadCache(code){
+  try {
+    var s = localStorage.getItem(LS_CACHE + code);
+    return s ? JSON.parse(s) : null;
+  } catch(e){ return null; }
+}
+
+/* ---------------- 同期（GET→マージ→PUT、ポーリング） ---------------- */
+function normalizeDoc(d){
+  if(!d || typeof d !== "object") return emptyDoc();
+  var out = emptyDoc();
+  out.createdAt = d.createdAt || out.createdAt;
+  out.membersU = d.membersU || 0;
+  if(Array.isArray(d.members) && d.members.length){
+    out.members = [0, 1, 2].map(function(i){
+      var mm = d.members[i] || {};
+      return { name: String(mm.name || DEFAULT_MEMBERS[i].name).slice(0, 10), color: MEMBER_COLORS[i] };
+    });
+  }
+  if(d.messages && typeof d.messages === "object") out.messages = d.messages;
+  return out;
+}
+function mergeDocs(a, b){
+  a = normalizeDoc(a); b = normalizeDoc(b);
+  var out = emptyDoc();
+  out.createdAt = Math.min(a.createdAt || Infinity, b.createdAt || Infinity);
+  var newer = (a.membersU || 0) >= (b.membersU || 0) ? a : b;
+  out.members = newer.members; out.membersU = newer.membersU;
+  out.messages = {};
+  var ids = {};
+  Object.keys(a.messages).forEach(function(k){ ids[k] = 1; });
+  Object.keys(b.messages).forEach(function(k){ ids[k] = 1; });
+  Object.keys(ids).forEach(function(id){
+    var x = a.messages[id], y = b.messages[id];
+    if(x && y) out.messages[id] = ( (y.u || 0) > (x.u || 0) ) ? y : x;
+    else out.messages[id] = x || y;
+  });
+  return out;
+}
+function fetchRoom(){
+  return fetch(roomUrl(), { method: "GET" }).then(function(r){
+    if(!r.ok) throw new Error("get ng");
+    return r.json();
+  }).then(function(d){ return normalizeDoc(d); });
+}
+function putRoom(doc){
+  return fetch(roomUrl(), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(doc)
+  }).then(function(r){ if(!r.ok) throw new Error("put ng"); return r.json(); });
+}
+var pushChain = Promise.resolve();
+var pushTimer = null;
+function schedulePush(){
+  if(pushTimer) return;
+  pushTimer = setTimeout(function(){ pushTimer = null; pushNow(); }, 500);
+}
+function pushNow(){
+  pushChain = pushChain.then(function(){
+    return fetchRoom().then(function(remote){
+      var merged = mergeDocs(remote, state.doc);
+      state.doc = merged; saveCache();
+      if(docHash(merged) !== docHash(remote)){
+        return putRoom(merged).then(function(){ setOnline(true); });
+      }
+      setOnline(true);
+    }).catch(function(){ setOnline(false); });
+  });
+  return pushChain;
+}
+function poll(){
+  if(!state.code) return;
+  fetchRoom().then(function(remote){
+    setOnline(true);
+    var merged = mergeDocs(remote, state.doc);
+    var h = docHash(merged);
+    if(h !== state.hash){
+      state.doc = merged; state.hash = h; saveCache(); renderAll();
+    }
+    if(docHash(merged) !== docHash(remote)) schedulePush();
+  }).catch(function(){ setOnline(false); });
+}
+function setOnline(on){
+  state.online = on;
+  var dot = document.getElementById("syncDot");
+  if(dot) dot.className = "dot " + (on ? "on" : "off");
+}
+
+/* ---------------- メッセージ操作 ---------------- */
+function newId(){
+  return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+/* 登録の確認の返事（会話に流れる。TODOそのものではない） */
+function asgLabel(asg){
+  if(!asg || !asg.length) return "";
+  if(asg.length === 3) return "3人";
+  return asg.map(function(i){ return memberOf(i).name; }).join("・");
+}
+function confirmText(todo){
+  var parts = [];
+  if(todo.date) parts.push(dateLabel(todo.date) + (todo.time ? " " + timeLabel(todo.time) : ""));
+  var a = asgLabel(todo.asg);
+  if(a) parts.push(a);
+  parts.push(todo.title);
+  if(todo.date) return parts.join("・") + "、登録したよ";
+  return parts.join("・") + "、日付なしで登録したよ";
+}
+function addConfirmMessage(todo, baseTs){
+  var m = {
+    id: newId(), a: -1, sys: true,
+    text: confirmText(todo),
+    ts: (baseTs || Date.now()) + 1, u: Date.now(), del: false, todo: null
+  };
+  state.doc.messages[m.id] = m;
+}
+function sendMessage(){
+  var box = document.getElementById("inputBox");
+  var text = box.value.trim();
+  if(!text || !state.doc) return;
+  var parsed = parseMessage(text, state.doc.members, state.me);
+  var msg = {
+    id: newId(),
+    a: state.me,
+    text: text,
+    ts: Date.now(),
+    u: Date.now(),
+    del: false,
+    todo: null
+  };
+  if(parsed.isTodo){
+    msg.todo = {
+      title: parsed.title,
+      date: parsed.date,
+      time: parsed.time,
+      asg: parsed.asg,
+      done: false,
+      doneAt: 0
+    };
+  }
+  state.doc.messages[msg.id] = msg;
+  if(msg.todo) addConfirmMessage(msg.todo, msg.ts);
+  box.value = ""; autoGrow(box);
+  afterLocalChange(true);
+}
+function afterLocalChange(scrollBottom){
+  state.hash = docHash(state.doc);
+  saveCache(); renderAll(scrollBottom); schedulePush();
+}
+function toggleDone(id){
+  var msg = state.doc.messages[id];
+  if(!msg || !msg.todo) return;
+  msg.todo.done = !msg.todo.done;
+  msg.todo.doneAt = msg.todo.done ? Date.now() : 0;
+  msg.u = Date.now();
+  afterLocalChange(false);
+}
+function makeTodo(id){
+  var msg = state.doc.messages[id];
+  if(!msg || msg.todo) return;
+  var parsed = parseMessage(msg.text, state.doc.members, msg.a);
+  msg.todo = {
+    title: parsed.title || msg.text,
+    date: parsed.date,
+    time: parsed.time,
+    asg: parsed.asg.length ? parsed.asg : [msg.a],
+    done: false,
+    doneAt: 0
+  };
+  msg.u = Date.now();
+  addConfirmMessage(msg.todo, msg.ts);
+  afterLocalChange(false);
+}
+function unmakeTodo(id){
+  var msg = state.doc.messages[id];
+  if(!msg || !msg.todo) return;
+  msg.todo = null;
+  msg.u = Date.now();
+  afterLocalChange(false);
+}
+function deleteMessage(id){
+  var msg = state.doc.messages[id];
+  if(!msg) return;
+  if(!window.confirm("このメッセージを消しますか？")) return;
+  msg.del = true; msg.u = Date.now();
+  afterLocalChange(false);
+}
+
+/* ---------------- 描画 ---------------- */
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function memberOf(i){ return state.doc.members[i] || DEFAULT_MEMBERS[i]; }
+function chipsHtml(todo){
+  var h = "";
+  var overdue = todo.date && todo.date < todayKey() && !todo.done;
+  if(todo.date){
+    h += '<span class="chip date' + (overdue ? " overdue" : "") + '">' + esc(dateLabel(todo.date)) +
+         (todo.time ? " " + esc(timeLabel(todo.time)) : "") + (overdue ? " ・過ぎてます" : "") + "</span>";
+  } else if(todo.time){
+    h += '<span class="chip date">' + esc(timeLabel(todo.time)) + "</span>";
+  } else {
+    h += '<span class="chip">日付なし</span>';
+  }
+  (todo.asg || []).forEach(function(i){
+    var mb = memberOf(i);
+    h += '<span class="chip"><span class="cdot" style="background:' + mb.color + '"></span>' + esc(mb.name) + "</span>";
+  });
+  return h;
+}
+function visibleMessages(){
+  return Object.keys(state.doc.messages)
+    .map(function(k){ return state.doc.messages[k]; })
+    .filter(function(m){ return m && !m.del; })
+    .sort(function(a, b){ return (a.ts - b.ts) || (a.id < b.id ? -1 : 1); });
+}
+function renderMembers(){
+  var bar = document.getElementById("membersBar");
+  bar.innerHTML = state.doc.members.map(function(mb, i){
+    return '<button class="member-btn' + (state.me === i ? " sel" : "") + '" data-me="' + i + '">' +
+      '<span class="avatar" style="background:' + mb.color + '">' + esc(mb.name.slice(0, 1)) + "</span>" +
+      '<span class="mname">' + esc(mb.name) + "</span></button>";
+  }).join("");
+  bar.querySelectorAll(".member-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      state.me = +btn.getAttribute("data-me");
+      try { localStorage.setItem(LS_ME + state.code, String(state.me)); } catch(e){}
+      renderMembers();
+      showToast(mb_name(state.me) + "として投稿します");
+    });
+  });
+}
+function mb_name(i){ return memberOf(i).name; }
+
+function renderChat(scrollBottom){
+  var wrap = document.getElementById("chatScroll");
+  var wasNearBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 140;
+  var msgs = visibleMessages();
+  if(!msgs.length){
+    wrap.innerHTML = '<div class="empty-note">まだメッセージがありません。<br>下の欄に書いて送ると、ここに流れます。<br>「明日 牛乳買う」のように書くとTODOになります。</div>';
+    return;
+  }
+  var html = "";
+  var lastDay = "";
+  msgs.forEach(function(msg){
+    var d = new Date(msg.ts);
+    var dayK = dateKey(d);
+    if(dayK !== lastDay){
+      lastDay = dayK;
+      html += '<div class="day-sep"><span>' + esc(dateLabel(dayK)) + " " + (d.getMonth() + 1) + "/" + d.getDate() + "</span></div>";
+    }
+    if(msg.sys){
+      html += '<div class="sys-msg"><span>' + esc(msg.text) + "</span></div>";
+      return;
+    }
+    var me = msg.a === state.me;
+    var mb = memberOf(msg.a);
+    var time = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    html += '<div class="msg-row' + (me ? " me" : "") + '">';
+    if(!me) html += '<span class="avatar" style="background:' + mb.color + '">' + esc(mb.name.slice(0, 1)) + "</span>";
+    html += '<div class="msg-col">';
+    if(!me) html += '<div class="sender-name">' + esc(mb.name) + "</div>";
+    if(msg.todo){
+      html += '<div class="todo-card"><div class="todo-top">' +
+        '<button class="check' + (msg.todo.done ? " done" : "") + '" data-act="done" data-id="' + msg.id + '">' + (msg.todo.done ? "✓" : "") + "</button>" +
+        '<div class="todo-title' + (msg.todo.done ? " done" : "") + '">' + esc(msg.todo.title) + "</div></div>" +
+        '<div class="todo-chips">' + chipsHtml(msg.todo) + "</div></div>";
+    } else {
+      html += '<div class="bubble">' + esc(msg.text) + "</div>";
+    }
+    html += '<div class="msg-meta"><span>' + time + "</span>";
+    if(msg.todo) html += '<button data-act="untodo" data-id="' + msg.id + '">TODOをやめる</button>';
+    else html += '<button data-act="maketodo" data-id="' + msg.id + '">TODOにする</button>';
+    html += '<button data-act="del" data-id="' + msg.id + '">削除</button>';
+    html += "</div></div></div>";
+  });
+  wrap.innerHTML = html;
+  wrap.querySelectorAll("[data-act]").forEach(function(el){
+    el.addEventListener("click", function(){
+      var id = el.getAttribute("data-id"), act = el.getAttribute("data-act");
+      if(act === "done") toggleDone(id);
+      else if(act === "maketodo") makeTodo(id);
+      else if(act === "untodo") unmakeTodo(id);
+      else if(act === "del") deleteMessage(id);
+    });
+  });
+  if(scrollBottom || wasNearBottom) wrap.scrollTop = wrap.scrollHeight;
+}
+
+/* ---------- TODO一覧（期間・担当で絞り込み） ---------- */
+var PERIODS = [
+  { key: "today", label: "今日" },
+  { key: "tomorrow", label: "明日" },
+  { key: "week", label: "今週" },
+  { key: "nextweek", label: "来週" },
+  { key: "month", label: "今月" },
+  { key: "nextmonth", label: "来月" },
+  { key: "all", label: "すべて" },
+  { key: "nodate", label: "日付なし" }
+];
+function periodRange(key){
+  var now = new Date();
+  var t = todayKey(), tm = dateKey(addDays(now, 1));
+  // 月曜始まりの週
+  var dow = (now.getDay() + 6) % 7; // 月=0
+  var mon = addDays(now, -dow), sun = addDays(mon, 6);
+  var nmon = addDays(mon, 7), nsun = addDays(mon, 13);
+  var m1 = new Date(now.getFullYear(), now.getMonth(), 1);
+  var m2 = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  var nm1 = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  var nm2 = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+  switch(key){
+    case "today": return { from: null, to: t, includeOverdue: true };       // 過ぎた分も「今日やる」に含める
+    case "tomorrow": return { from: tm, to: tm };
+    case "week": return { from: dateKey(mon), to: dateKey(sun) };
+    case "nextweek": return { from: dateKey(nmon), to: dateKey(nsun) };
+    case "month": return { from: dateKey(m1), to: dateKey(m2) };
+    case "nextmonth": return { from: dateKey(nm1), to: dateKey(nm2) };
+    case "all": return { from: null, to: null, all: true };
+    case "nodate": return { nodate: true };
+  }
+  return { all: true };
+}
+function inPeriod(todo, range){
+  if(range.nodate) return !todo.date;
+  if(range.all) return true;
+  if(!todo.date) return false;
+  if(range.includeOverdue) return todo.date <= range.to;
+  return todo.date >= range.from && todo.date <= range.to;
+}
+function allTodos(){
+  return visibleMessages().filter(function(m){ return !!m.todo; });
+}
+function memberMatch(todo){
+  if(state.memberFilter < 0) return true;
+  return (todo.asg || []).indexOf(state.memberFilter) >= 0;
+}
+function renderFilters(){
+  var prow = document.getElementById("periodRow");
+  var todos = allTodos().filter(function(m){ return memberMatch(m.todo); });
+  prow.innerHTML = PERIODS.map(function(p){
+    var range = periodRange(p.key);
+    var remain = todos.filter(function(m){ return inPeriod(m.todo, range) && !m.todo.done; }).length;
+    return '<button class="fchip' + (state.period === p.key ? " sel" : "") + '" data-period="' + p.key + '">' +
+      p.label + '<span class="cnt">' + remain + "</span></button>";
+  }).join("");
+  prow.querySelectorAll("[data-period]").forEach(function(el){
+    el.addEventListener("click", function(){
+      state.period = el.getAttribute("data-period"); renderTodoList();
+    });
+  });
+  var mrow = document.getElementById("memberRow");
+  var mhtml = '<button class="fchip' + (state.memberFilter < 0 ? " sel" : "") + '" data-mf="-1">全員</button>';
+  state.doc.members.forEach(function(mb, i){
+    mhtml += '<button class="fchip' + (state.memberFilter === i ? " sel" : "") + '" data-mf="' + i + '">' +
+      '<span class="cdot" style="background:' + mb.color + '"></span>' + esc(mb.name) + "</button>";
+  });
+  mrow.innerHTML = mhtml;
+  mrow.querySelectorAll("[data-mf]").forEach(function(el){
+    el.addEventListener("click", function(){
+      state.memberFilter = +el.getAttribute("data-mf"); renderTodoList();
+    });
+  });
+}
+function todoItemHtml(msg){
+  var t = msg.todo;
+  return '<div class="todo-item' + (t.done ? " done-item" : "") + '">' +
+    '<button class="check' + (t.done ? " done" : "") + '" data-act="done" data-id="' + msg.id + '">' + (t.done ? "✓" : "") + "</button>" +
+    '<div style="flex:1;min-width:0;"><div class="todo-title' + (t.done ? " done" : "") + '">' + esc(t.title) + "</div>" +
+    '<div class="todo-chips">' + chipsHtml(t) + "</div>" +
+    '<div class="from">' + esc(mb_name(msg.a)) + "の投稿</div></div></div>";
+}
+function renderTodoList(){
+  renderFilters();
+  var wrap = document.getElementById("todoScroll");
+  var range = periodRange(state.period);
+  var list = allTodos().filter(function(m){ return inPeriod(m.todo, range) && memberMatch(m.todo); });
+  var remain = list.filter(function(m){ return !m.todo.done; }).sort(function(a, b){
+    var da = a.todo.date || "9999", db = b.todo.date || "9999";
+    if(da !== db) return da < db ? -1 : 1;
+    var ta = a.todo.time || "99", tb = b.todo.time || "99";
+    if(ta !== tb) return ta < tb ? -1 : 1;
+    return a.ts - b.ts;
+  });
+  var done = list.filter(function(m){ return m.todo.done; }).sort(function(a, b){
+    return (b.todo.doneAt || 0) - (a.todo.doneAt || 0);
+  });
+  var pLabel = PERIODS.filter(function(p){ return p.key === state.period; })[0].label;
+  var html = "";
+  html += '<div class="sec-head">残ってる<span class="sec-cnt">' + pLabel + " ・ " + remain.length + "件</span></div>";
+  html += remain.length ? remain.map(todoItemHtml).join("") :
+    '<div class="empty-note">' + pLabel + 'に残ってるTODOはありません。</div>';
+  html += '<div class="sec-head">終わった<span class="sec-cnt">' + pLabel + " ・ " + done.length + "件</span></div>";
+  html += done.length ? done.map(todoItemHtml).join("") :
+    '<div class="empty-note">' + pLabel + 'に終わったTODOはまだありません。</div>';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll("[data-act='done']").forEach(function(el){
+    el.addEventListener("click", function(){ toggleDone(el.getAttribute("data-id")); });
+  });
+  // タブのバッジ（全期間の残り件数）
+  var totalRemain = allTodos().filter(function(m){ return !m.todo.done; }).length;
+  var badge = document.getElementById("todoBadge");
+  badge.style.display = totalRemain ? "flex" : "none";
+  badge.textContent = totalRemain;
+}
+function renderAll(scrollBottom){
+  if(!state.doc) return;
+  renderMembers();
+  renderChat(scrollBottom);
+  renderTodoList();
+}
+
+/* ---------------- 画面遷移 ---------------- */
+function showApp(){
+  document.getElementById("startScreen").classList.remove("show");
+  document.getElementById("appHeader").style.display = "flex";
+  document.getElementById("appMain").style.display = "flex";
+  document.getElementById("tabBar").style.display = "flex";
+  document.getElementById("roomChipText").textContent = "ルーム " + state.code;
+}
+function showStart(){
+  document.getElementById("startScreen").classList.add("show");
+  document.getElementById("appHeader").style.display = "none";
+  document.getElementById("appMain").style.display = "none";
+  document.getElementById("tabBar").style.display = "none";
+}
+function switchView(v){
+  state.view = v;
+  document.getElementById("chatView").classList.toggle("active", v === "chat");
+  document.getElementById("todoView").classList.toggle("active", v === "todo");
+  document.getElementById("tabChat").classList.toggle("sel", v === "chat");
+  document.getElementById("tabTodo").classList.toggle("sel", v === "todo");
+  if(v === "chat"){
+    var wrap = document.getElementById("chatScroll");
+    wrap.scrollTop = wrap.scrollHeight;
+  }
+}
+var toastTimer = null;
+function showToast(text){
+  var t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("show");
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2200);
+}
+
+/* ---------------- ルーム ---------------- */
+function genCode(){
+  var chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var s = "";
+  for(var i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+function joinRoom(code, isNew){
+  state.code = code;
+  try {
+    localStorage.setItem(LS_ROOM, code);
+    var savedMe = localStorage.getItem(LS_ME + code);
+    state.me = savedMe !== null ? Math.min(2, Math.max(0, +savedMe)) : 0;
+  } catch(e){}
+  var cached = loadCache(code);
+  state.doc = cached ? normalizeDoc(cached) : emptyDoc();
+  state.hash = docHash(state.doc);
+  showApp();
+  renderAll(true);
+  fetchRoom().then(function(remote){
+    setOnline(true);
+    if(isNew || (!remote.createdAt && !Object.keys(remote.messages).length && !remote.membersU)){
+      // 新規ルーム: いまのdoc（既定メンバー）で作る
+      state.doc.membersU = state.doc.membersU || Date.now();
+      return putRoom(state.doc).then(function(){
+        state.hash = docHash(state.doc); saveCache();
+      });
+    }
+    var merged = mergeDocs(remote, state.doc);
+    state.doc = merged; state.hash = docHash(merged); saveCache(); renderAll(true);
+    if(docHash(merged) !== docHash(remote)) schedulePush();
+  }).catch(function(){ setOnline(false); });
+  setInterval(poll, 4000);
+}
+function roomShareUrl(){
+  return location.origin + location.pathname + "?room=" + state.code;
+}
+
+/* ---------------- イベント ---------------- */
+function autoGrow(el){
+  el.style.height = "auto";
+  el.style.height = Math.min(110, el.scrollHeight) + "px";
+}
+function bindEvents(){
+  var box = document.getElementById("inputBox");
+  document.getElementById("sendBtn").addEventListener("click", sendMessage);
+  box.addEventListener("input", function(){ autoGrow(box); });
+  box.addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendMessage(); }
+  });
+  document.getElementById("tabChat").addEventListener("click", function(){ switchView("chat"); });
+  document.getElementById("tabTodo").addEventListener("click", function(){ switchView("todo"); });
+
+  document.getElementById("createRoomBtn").addEventListener("click", function(){
+    var code = genCode();
+    history.replaceState(null, "", "?room=" + code);
+    joinRoom(code, true);
+    openModal("shareModal");
+    fillShare();
+  });
+  document.getElementById("joinRoomBtn").addEventListener("click", function(){
+    var v = document.getElementById("joinCodeInput").value.trim().toUpperCase();
+    if(!/^[A-Z0-9]{5,8}$/.test(v)){ showToast("コードを確認してください"); return; }
+    history.replaceState(null, "", "?room=" + v);
+    joinRoom(v, false);
+  });
+  document.getElementById("roomChip").addEventListener("click", function(){ fillShare(); openModal("shareModal"); });
+  document.getElementById("settingsBtn").addEventListener("click", function(){
+    state.doc.members.forEach(function(mb, i){
+      document.getElementById("nameInput" + i).value = mb.name;
+    });
+    openModal("settingsModal");
+  });
+  document.getElementById("saveNamesBtn").addEventListener("click", function(){
+    var changed = false;
+    state.doc.members.forEach(function(mb, i){
+      var v = document.getElementById("nameInput" + i).value.trim().slice(0, 10);
+      if(v && v !== mb.name){ mb.name = v; changed = true; }
+    });
+    if(changed){
+      state.doc.membersU = Date.now();
+      afterLocalChange(false);
+      showToast("名前を保存しました");
+    }
+    closeModal("settingsModal");
+  });
+  document.getElementById("copyLinkBtn").addEventListener("click", function(){
+    var url = roomShareUrl();
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(function(){ showToast("リンクをコピーしました"); },
+        function(){ showToast("コピーできませんでした"); });
+    } else {
+      showToast("コピーできませんでした");
+    }
+  });
+  document.getElementById("leaveRoomBtn").addEventListener("click", function(){
+    if(!window.confirm("この端末で別のルームに入り直しますか？（ルームのデータは消えません）")) return;
+    try {
+      localStorage.removeItem(LS_ROOM);
+      localStorage.removeItem(LS_CACHE + state.code);
+    } catch(e){}
+    location.href = location.pathname;
+  });
+  document.querySelectorAll("[data-close]").forEach(function(el){
+    el.addEventListener("click", function(){ closeModal(el.getAttribute("data-close")); });
+  });
+  document.querySelectorAll(".modal-bg").forEach(function(bg){
+    bg.addEventListener("click", function(e){ if(e.target === bg) bg.classList.remove("show"); });
+  });
+}
+function fillShare(){
+  document.getElementById("shareCode").textContent = state.code;
+  document.getElementById("shareUrl").textContent = roomShareUrl();
+}
+function openModal(id){ document.getElementById(id).classList.add("show"); }
+function closeModal(id){ document.getElementById(id).classList.remove("show"); }
+
+/* ---------------- 起動 ---------------- */
+(function boot(){
+  bindEvents();
+  var params = new URLSearchParams(location.search);
+  var room = (params.get("room") || "").toUpperCase();
+  if(!/^[A-Z0-9]{5,8}$/.test(room)){
+    try { room = (localStorage.getItem(LS_ROOM) || "").toUpperCase(); } catch(e){ room = ""; }
+  }
+  if(/^[A-Z0-9]{5,8}$/.test(room)){
+    history.replaceState(null, "", "?room=" + room);
+    joinRoom(room, false);
+  } else {
+    showStart();
+  }
+})();
+</script>
+</body>
+</html>
